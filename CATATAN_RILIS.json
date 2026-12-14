@@ -1,0 +1,11 @@
+{
+  "release": "2026-12-14-r2",
+  "source_original_sha256": "842f920a205e01f789ff84e5a5ceffc1e404a6d6633a5ff831690702a30719c9",
+  "index_updated_sha256": "b57e9dbced6fb9c90f313dd244161245a322dd662ce98ad66119d5e8c8f619d4",
+  "changes": [
+    "Service worker PWA dengan network-first untuk navigasi HTML.",
+    "Aktivasi worker baru dan pembersihan cache PWA A PRO lama.",
+    "Manifest dan ikon Android/iOS dibuat dari logo yang telah tertanam pada index.html.",
+    "Mekanisme update saat aplikasi kembali aktif; reload satu kali setelah controller berubah."
+  ]
+}
