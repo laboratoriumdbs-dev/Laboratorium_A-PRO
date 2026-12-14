@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#087db7"><title>Diagnostik Instalasi A PRO</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:20px;background:#f1f6fb;color:#173b55;font:15px/1.5 system-ui,Segoe UI,Arial,sans-serif}
+main{max-width:720px;margin:0 auto;background:#fff;border:1px solid #d7e5ee;border-radius:16px;padding:20px;box-shadow:0 8px 30px #173b5512}
+h1{margin:0 0 6px;font-size:22px}p{margin:0 0 16px;color:#577184}.item{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-top:1px solid #e5edf3}.mark{font-weight:900;min-width:26px}.ok{color:#16834a}.bad{color:#c03945}.warn{color:#a66b00}.name{font-weight:750}.detail{font-size:13px;color:#60798b;overflow-wrap:anywhere}.steps{background:#eef6fb;border-radius:10px;padding:14px;margin-top:16px}.steps ol{padding-left:20px;margin:8px 0 0}.steps li{margin:5px 0}.actions{margin-top:16px;display:flex;gap:10px;flex-wrap:wrap}button,a.btn{border:0;border-radius:9px;padding:11px 14px;background:#087db7;color:#fff;text-decoration:none;font-weight:750}
+</style></head><body><main>
+<h1>Diagnostik Instalasi Laboratorium A PRO</h1>
+<p>Periksa koneksi HTTPS, manifest, file ikon, service worker, dan cakupan aplikasi. Pemeriksaan ini tidak membaca atau mengubah data pasien maupun Supabase.</p>
+<div id="results">Memeriksa konfigurasi…</div>
+<div class="steps"><b>Langkah setelah hasil pemeriksaan</b><ol id="help"></ol></div>
+<div class="actions"><button onclick="location.reload()">Periksa ulang</button><a class="btn" href="./index.html">Buka aplikasi</a></div>
+</main>
+<script>
+(async function(){
+ const root=document.getElementById('results'), help=document.getElementById('help');
+ const rows=[]; const add=(ok,name,detail,level)=>rows.push({ok,name,detail,level:level||''});
+ const secure=window.isSecureContext && (location.protocol==='https:' || location.hostname==='localhost');
+ add(secure,'Koneksi HTTPS / secure context',location.protocol+' — '+location.origin,secure?'':'bad');
+ const inApp=/FBAN|FBAV|Instagram|Line\/|WhatsApp|TikTok|wv\)/i.test(navigator.userAgent);
+ add(!inApp,'Browser utama (bukan browser aplikasi chat/media)',inApp?'Buka alamat langsung di Chrome Android atau Safari iPhone.':'Tidak terdeteksi sebagai browser tertanam.',inApp?'warn':'');
+ let manifest=null;
+ try{
+   const r=await fetch('./manifest.json',{cache:'no-store',redirect:'follow'});
+   const ct=(r.headers.get('content-type')||'').toLowerCase();
+   if(!r.ok)throw Error('HTTP '+r.status+' — '+r.url);
+   if(!(ct.includes('json')||ct.includes('manifest')))throw Error('Content-Type bukan JSON: '+ct);
+   manifest=await r.json();
+   add(true,'manifest.json terbaca',r.url+' | '+ct);
+ }catch(e){add(false,'manifest.json dapat dibaca',String(e),'bad');}
+ if(manifest){
+   const required=['id','name','short_name','start_url','scope','display'];
+   const missing=required.filter(k=>!manifest[k]);
+   add(!missing.length,'Field wajib manifest',missing.length?'Kurang: '+missing.join(', '):'id, name, short_name, start_url, scope, display lengkap.',missing.length?'bad':'');
+   try{
+     const start=new URL(manifest.start_url,location.href), scope=new URL(manifest.scope,location.href);
+     add(start.origin===location.origin && scope.origin===location.origin,'Asal dan cakupan URL', 'start_url: '+start.href+' | scope: '+scope.href, (start.origin===location.origin&&scope.origin===location.origin)?'':'bad');
+   }catch(e){add(false,'Format start_url/scope',String(e),'bad');}
+   const icons=manifest.icons||[];
+   add(icons.some(x=>x.sizes==='192x192'&&x.purpose!=='maskable')&&icons.some(x=>x.sizes==='512x512'&&x.purpose!=='maskable'),'Ikon standar 192 dan 512',icons.length+' entri ikon di manifest.', '');
+   for(const icon of icons){
+     try{
+       const u=new URL(icon.src,new URL('./manifest.json',location.href));
+       const r=await fetch(u,{cache:'no-store'}); if(!r.ok)throw Error('HTTP '+r.status+' — '+r.url);
+       const blob=await r.blob(); if(!blob.type.includes('image/png'))throw Error('MIME ikon bukan PNG: '+blob.type);
+       const bitmap=await createImageBitmap(blob);
+       const declared=icon.sizes||''; const actual=bitmap.width+'x'+bitmap.height;
+       const ok=declared===actual;
+       add(ok,'Ikon '+declared, u.pathname+' | '+actual+' | '+blob.type,ok?'':'bad');
+       bitmap.close();
+     }catch(e){add(false,'Ikon '+(icon.sizes||icon.src),String(e),'bad');}
+   }
+ }
+ try{
+   const r=await fetch('./service-worker.js',{cache:'no-store'});
+   const ct=(r.headers.get('content-type')||'').toLowerCase();
+   const ok=r.ok && (ct.includes('javascript')||ct.includes('ecmascript')||ct.includes('text/plain')||ct==='');
+   add(ok,'service-worker.js dapat diakses',r.status+' | '+(ct||'Content-Type tidak diberikan'),ok?'':'bad');
+ }catch(e){add(false,'service-worker.js dapat diakses',String(e),'bad');}
+ if('serviceWorker' in navigator && secure){
+   try{
+     let reg=await navigator.serviceWorker.getRegistration(new URL('./',location.href).href);
+     if(!reg) reg=await navigator.serviceWorker.register('./service-worker.js',{scope:'./',updateViaCache:'none'});
+     await Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>setTimeout(()=>reject(new Error('Belum aktif setelah 12 detik')),12000))]);
+     reg=await navigator.serviceWorker.getRegistration(new URL('./',location.href).href) || reg;
+     add(!!(reg.active||reg.waiting||reg.installing),'Registrasi service worker', 'Scope: '+reg.scope+' | State: '+((reg.active&&reg.active.state)||((reg.waiting&&reg.waiting.state))||((reg.installing&&reg.installing.state))||'belum aktif'),(reg.active||reg.waiting||reg.installing)?'':'bad');
+     add(!!navigator.serviceWorker.controller,'Halaman dikendalikan service worker',navigator.serviceWorker.controller?'Ya':'Belum. Muat ulang aplikasi sekali setelah service worker aktif.','warn');
+   }catch(e){add(false,'Registrasi service worker',String(e),'bad');}
+ }else add(false,'Service worker',!secure?'Memerlukan HTTPS atau localhost.':'Browser tidak mendukung service worker.','bad');
+ const ua=navigator.userAgent; const ios=/iPhone|iPad|iPod/i.test(ua); const android=/Android/i.test(ua);
+ if(ios){['Buka halaman melalui Safari.','Tekan Bagikan.','Pilih Tambahkan ke Layar Utama, lalu Tambah.'].forEach(x=>{const li=document.createElement('li');li.textContent=x;help.append(li);});}
+ else if(android){['Buka halaman melalui Google Chrome.','Pastikan semua baris pemeriksaan di atas lulus.','Tekan menu ⋮ lalu pilih Instal aplikasi atau Tambahkan ke layar utama.'].forEach(x=>{const li=document.createElement('li');li.textContent=x;help.append(li);});}
+ else {['Buka alamat HTTPS melalui Chrome atau Edge.','Pilih Instal aplikasi dari menu browser.'].forEach(x=>{const li=document.createElement('li');li.textContent=x;help.append(li);});}
+ root.innerHTML=''; rows.forEach(x=>{const d=document.createElement('div');d.className='item';const m=document.createElement('div');m.className='mark '+(x.ok?'ok':(x.level||'bad'));m.textContent=x.ok?'✓':(x.level==='warn'?'!':'✕');const c=document.createElement('div');const n=document.createElement('div');n.className='name';n.textContent=x.name;const t=document.createElement('div');t.className='detail';t.textContent=x.detail;c.append(n,t);d.append(m,c);root.append(d);});
+})();
+</script></body></html>
