@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Diagnostik PWA — Laboratorium A PRO</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="theme-color" content="#087db7">
+<style>
+body{font-family:Arial,sans-serif;margin:0;padding:20px;background:#eef5fa;color:#17334a}
+main{max-width:760px;margin:auto;background:#fff;border:1px solid #d4e1ea;border-radius:16px;padding:20px;box-shadow:0 8px 28px #17334a12}
+h1{font-size:22px;margin:0 0 8px}p{line-height:1.5;color:#587083}.item{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px solid #e8eef3}.mark{font-weight:900;min-width:72px}.ok{color:#137b45}.bad{color:#bb263a}.warn{color:#9a6b08}small{display:block;color:#718697;overflow-wrap:anywhere;margin-top:4px}button{padding:11px 15px;border:0;border-radius:9px;background:#087db7;color:#fff;font-weight:700;margin:12px 8px 0 0}
+</style></head>
+<body><main>
+<h1>Diagnostik Instalasi Laboratorium A PRO</h1>
+<p>Halaman ini memeriksa apakah file instalasi benar-benar tersedia di server GitHub Pages. Buka dari HP setelah pembaruan dipublikasikan.</p>
+<div id="results">Memeriksa…</div>
+<button onclick="location.reload()">Periksa Ulang</button>
+<button onclick="location.href='./'">Buka Aplikasi</button>
+<script>
+(async function(){
+ const root=new URL('./',location.href);
+ const rows=[];
+ function add(name,ok,detail,warning=false){rows.push({name,ok,detail,warning});}
+ add('HTTPS',location.protocol==='https:',location.protocol+' — '+location.origin);
+ let manifest=null;
+ try{
+   const r=await fetch(new URL('manifest.webmanifest',root),{cache:'no-store'});
+   const ct=r.headers.get('content-type')||'';
+   if(!r.ok) throw new Error('HTTP '+r.status);
+   manifest=await r.json();
+   add('Manifest',!!(manifest.name||manifest.short_name),`HTTP ${r.status}; Content-Type: ${ct}; nama: ${manifest.name||manifest.short_name||'(kosong)'}`);
+ }catch(e){add('Manifest',false,String(e));}
+ if(manifest){
+   const required=['start_url','display'];
+   required.forEach(k=>add('Manifest '+k,!!manifest[k],String(manifest[k]||'(kosong)')));
+   for(const size of ['192x192','512x512']){
+     const icon=(manifest.icons||[]).find(i=>String(i.sizes||'').split(/\s+/).includes(size)&&(!i.purpose||i.purpose==='any'||i.purpose.includes('any')));
+     if(!icon){add('Ikon '+size,false,'Tidak ditemukan pada manifest.');continue;}
+     try{const r=await fetch(new URL(icon.src,root),{cache:'no-store'});const ct=r.headers.get('content-type')||'';if(!r.ok)throw new Error('HTTP '+r.status);add('Ikon '+size,ct.includes('image/'),`HTTP ${r.status}; ${ct}; ${icon.src}`);}catch(e){add('Ikon '+size,false,String(e));}
+   }
+ }
+ try{const r=await fetch(new URL('service-worker.js',root),{cache:'no-store'});add('Service worker file',r.ok,`HTTP ${r.status}; ${r.headers.get('content-type')||'Content-Type tidak ada'}`);}catch(e){add('Service worker file',false,String(e));}
+ try{if('serviceWorker' in navigator){const reg=await navigator.serviceWorker.getRegistration(root.pathname);add('Registrasi service worker',!!reg,reg?('Scope: '+reg.scope):'Belum terdaftar — reload aplikasi lalu cek ulang.',!reg);}else add('Registrasi service worker',false,'Browser tidak mendukung service worker.');}catch(e){add('Registrasi service worker',false,String(e));}
+ add('Mode aplikasi',matchMedia('(display-mode: standalone)').matches || navigator.standalone===true,'Standalone: '+(matchMedia('(display-mode: standalone)').matches||navigator.standalone===true));
+ document.getElementById('results').innerHTML=rows.map(x=>`<div class="item"><span class="mark ${x.ok?'ok':x.warning?'warn':'bad'}">${x.ok?'LULUS':x.warning?'CEK':'GAGAL'}</span><div><b>${x.name}</b><small>${x.detail}</small></div></div>`).join('');
+})();
+</script></main></body></html>
