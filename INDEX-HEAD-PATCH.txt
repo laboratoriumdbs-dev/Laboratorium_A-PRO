@@ -1,0 +1,27 @@
+PATCH TAMBAHAN index.html — hanya jika tag berikut BELUM ADA di dalam <head>
+
+<link rel="manifest" href="/Laboratorium_A-PRO/manifest.webmanifest">
+<meta name="theme-color" content="#087db7">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="A PRO">
+<link rel="apple-touch-icon" href="/Laboratorium_A-PRO/apple-touch-icon-r8.png">
+<link rel="icon" href="/Laboratorium_A-PRO/favicon-r8.ico">
+<link rel="icon" type="image/png" sizes="32x32" href="/Laboratorium_A-PRO/favicon-32-r8.png">
+
+PATCH REGISTRASI SERVICE WORKER — hanya jika belum ada registrasi service worker di index.html.
+Tempatkan sebelum </body>:
+
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('/Laboratorium_A-PRO/service-worker.js', {
+      scope: '/Laboratorium_A-PRO/'
+    }).catch(function (error) {
+      console.error('Pendaftaran service worker gagal:', error);
+    });
+  });
+}
+</script>
+
+Jangan menambahkan blok kedua kali apabila index.html sudah memiliki fungsi sejenis.

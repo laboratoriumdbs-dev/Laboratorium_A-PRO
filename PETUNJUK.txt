@@ -1,0 +1,29 @@
+PERBAIKAN INSTALASI PWA A PRO — R9
+
+Penyebab yang ditemukan:
+manifest.webmanifest dan service-worker.js sebelumnya mencari ikon di folder /icons/.
+Namun, berkas ikon di repositori berada langsung di root proyek:
+- apple-touch-icon-r8.png
+- favicon-r8.ico
+- favicon-32-r8.png
+- icon-192-r8.png
+- icon-512-r8.png
+- icon-maskable-512-r8.png
+
+Yang diperbarui dalam paket ini:
+1. manifest.webmanifest — path ikon diperbaiki ke root proyek.
+2. service-worker.js — path pre-cache ikon diperbaiki dan versi cache dinaikkan ke r9 agar cache lama diperbarui.
+3. INDEX-HEAD-PATCH.txt — tambahan metadata/link dan registrasi worker. Terapkan hanya jika blok tersebut memang belum ada pada index.html.
+
+Pemasangan:
+1. Buat backup branch atau salinan seluruh repositori sebelum mengubah berkas.
+2. Ganti manifest.webmanifest dan service-worker.js di folder utama repositori dengan versi dari paket ini.
+3. Jangan memindahkan ikon ke folder /icons/; versi konfigurasi ini menggunakan lokasi ikon yang saat ini ada di root proyek.
+4. Periksa index.html. Bila tag manifest, apple-touch-icon, meta PWA atau registrasi service worker belum ada, tambahkan blok terkait dari INDEX-HEAD-PATCH.txt. Jangan membuat duplikasi.
+5. Commit/publish melalui GitHub Pages dan tunggu deployment selesai.
+6. Di HP Android, buka alamat aplikasi melalui Chrome, muat ulang, lalu gunakan menu Chrome > Instal aplikasi atau Tambahkan ke layar utama.
+7. Di iPhone, buka melalui Safari > Bagikan > Tambahkan ke Layar Utama.
+8. Bila pernah memasang versi lama, hapus ikon aplikasi lama dari layar utama, lalu muat ulang situs dan instal ulang setelah deployment selesai.
+
+Batas pemeriksaan:
+Berkas index.html sumber terbaru tidak tersedia sebagai lampiran pada percakapan ini, sehingga isi index.html tidak diubah oleh paket ini. Semua fungsi aplikasi selain dua berkas konfigurasi PWA tetap berada di luar cakupan perubahan.
