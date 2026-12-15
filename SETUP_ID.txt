@@ -1,0 +1,67 @@
+PAKET NOTIFIKASI BOOKING HOME SERVICE A-PRO — R9
+
+APA YANG DITAMBAHKAN
+1. service-worker.js: mempertahankan cache shell aplikasi yang ada, menambahkan event push dan notificationclick.
+2. migration.sql: tabel langganan push + RPC save/delete. Tidak mengubah tabel booking.
+3. supabase/functions/send-home-service-booking-push/index.ts: mengirim notifikasi hanya saat INSERT baru ke public.lab_home_service_orders_v1.
+4. frontend/apro-home-service-push.js: mendaftarkan perangkat dan menyimpan push subscription tanpa harus login. Izin diminta hanya ketika fungsi enable() dipanggil dari klik pengguna.
+
+PENTING
+Paket ini adalah infrastruktur push, belum bisa aktif hanya dengan mengunggah service-worker.js. Diperlukan integrasi fungsi enable() ke tombol/ikon notifikasi yang sudah ada di index.html dan konfigurasi Supabase. File index.html produksi tidak diubah di paket ini karena sumber index.html terbaru belum tersedia untuk pemeriksaan/integrasi aman. Jangan mengganti index.html aplikasi dengan file contoh.
+
+LANGKAH SUPABASE
+1. Jalankan migration.sql di Supabase SQL Editor.
+2. Buat pasangan VAPID keys pada komputer tepercaya:
+   npx web-push generate-vapid-keys
+   Simpan private key sebagai secret server, jangan pernah ditaruh di index.html atau file frontend.
+3. Set secrets untuk Edge Function:
+   supabase secrets set SUPABASE_URL="https://PROJECT.supabase.co" \
+     SUPABASE_SERVICE_ROLE_KEY="SERVICE_ROLE_KEY" \
+     VAPID_PUBLIC_KEY="PUBLIC_VAPID_KEY" \
+     VAPID_PRIVATE_KEY="PRIVATE_VAPID_KEY" \
+     VAPID_SUBJECT="mailto:alamat-admin@example.com" \
+     BOOKING_WEBHOOK_SECRET="BUAT_SECRET_ACAK_PANJANG"
+4. Deploy function:
+   supabase functions deploy send-home-service-booking-push --no-verify-jwt
+5. Supabase Dashboard > Database > Webhooks: buat webhook INSERT pada public.lab_home_service_orders_v1 ke Edge Function send-home-service-booking-push. Tambahkan header:
+   x-booking-webhook-secret: nilai BOOKING_WEBHOOK_SECRET
+   Content-Type: application/json
+6. Tempatkan service-worker.js yang diperbarui di root folder GitHub Pages proyek (jalur sama dengan worker sekarang).
+7. Letakkan frontend/apro-home-service-push.js dalam root proyek atau path JS yang sesuai.
+
+INTEGRASI FRONTEND YANG DIBUTUHKAN
+Sebelum file frontend/apro-home-service-push.js dimuat, index.html perlu mendefinisikan:
+window.APRO_HOME_SERVICE_PUSH_CONFIG = {
+  supabaseUrl: URL_SUPABASE_YANG_SUDAH_DIPAKAI_APLIKASI,
+  supabaseAnonKey: ANON_PUBLIC_KEY_YANG_SUDAH_DIPAKAI_APLIKASI,
+  vapidPublicKey: PUBLIC_VAPID_KEY
+};
+
+Lalu panggil fungsi ini dari aksi klik tombol/ikon notifikasi yang sudah ada:
+try {
+  const result = await window.AProHomeServicePush.enable();
+  // tampilkan pesan sukses dengan komponen notifikasi aplikasi yang sudah ada
+} catch (error) {
+  // tampilkan pesan error dengan komponen notifikasi aplikasi yang sudah ada
+}
+
+Agar lencana tidak muncul bila tidak ada notifikasi, pada elemen lencana yang sudah ada panggil:
+window.AProHomeServicePush.updateBadge('#ID_LENCANA_HOME_SERVICE', jumlahBelumDibaca);
+Fungsi ini mengosongkan teks dan menyembunyikan elemen jika jumlah <= 0. Nilai jumlah harus berasal dari data unread Home Service yang memang digunakan aplikasi; jangan dihitung dari semua pesanan.
+
+BATASAN PERANGKAT
+- Android: buka aplikasi melalui Chrome/ browser berbasis Chromium pada HTTPS dan izinkan notifikasi pada perangkat tersebut.
+- iPhone/iPad: tambahkan situs ke Home Screen, buka dari ikon Home Screen, iOS/iPadOS 16.4 atau lebih baru, lalu izinkan notifikasi melalui tap tombol di aplikasi.
+- Setiap perangkat perlu mengaktifkan notifikasi satu kali. Setelah subscription tersimpan, push dapat diterima walaupun aplikasi tidak login/halaman tidak terbuka, selama OS dan browser tidak memblokir notifikasi.
+
+PENGUJIAN
+1. Aktifkan notifikasi dari perangkat admin.
+2. Pastikan baris perangkat muncul di public.apro_web_push_subscriptions.
+3. Buat satu booking Home Service baru (INSERT) melalui alur normal aplikasi.
+4. Pastikan perangkat menerima notifikasi "Pesanan Home Service Baru".
+5. Pastikan lencana di UI tersembunyi jika jumlah unread = 0.
+
+CATATAN KEAMANAN
+- Notifikasi push tidak memuat nama pasien, nomor HP, alamat, hasil pemeriksaan, atau data sensitif.
+- Service-role key dan VAPID private key hanya disimpan di Supabase Edge Function secrets.
+- Endpoint subscriber tidak dibuka melalui SELECT publik; frontend hanya bisa menyimpan/menghapus subscription melalui RPC.
