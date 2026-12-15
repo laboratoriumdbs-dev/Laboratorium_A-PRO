@@ -66150,7 +66150,10 @@ html,body{max-width:100%;overflow-x:hidden;}
       });
     }catch(err){
       console.error('[A PRO Home Service] Terima pesanan gagal:',err);
-      try{const latest=findOrder(id);if(latest&&latest.status==='accepted'&&!latest.sampleReceived){latest.status='pending';setRows(getRows());window.saveHomeServiceState?.();updateBadges();}}catch(_){}
+      try{const latest=findOrder(id);if(latest&&latest.status==='accepted'&&!latest.sampleReceived){latest.status='pending';setRows(getRows());window.saveHomeServiceState?.();}}catch(_){}
+      // Jangan tinggalkan lencana berkurang apabila handler Terima Pesanan gagal.
+      try{window.aproHomeServiceAuthoritativeCount?.rollbackAccepted?.(id);}catch(_){}
+      try{updateBadges();}catch(_){}
       button.disabled=false;
       button.textContent='Terima Pesanan';
       delete button.dataset.aproAcceptBusy;
@@ -69385,9 +69388,18 @@ html,body{max-width:100%;overflow-x:hidden;}
     // Kurangi badge satu kali segera setelah status lokal berubah menjadi diterima.
     optimisticAccept:orderId=>{
       const id=String(orderId||'').trim();if(!id||optimisticAcceptedIds.has(id))return displayedCloudCount();
+      // Pengurangan lokal hanya dipanggil oleh handler tombol Terima Pesanan.
       optimisticAcceptedIds.add(id);paintBadges();
       try{window.dispatchEvent(new CustomEvent('apro:home-service-authoritative-count-updated',{detail:{count:displayedCloudCount(),optimistic:true,orderId:id,reason:'booking-accepted-local'}}));}catch(_){}
       return displayedCloudCount();
+    },
+    // Pulihkan lencana jika proses klik Terima Pesanan gagal sebelum diterapkan.
+    rollbackAccepted:orderId=>{
+      const id=String(orderId||'').trim();if(!id||!optimisticAcceptedIds.has(id))return displayedCloudCount();
+      optimisticAcceptedIds.delete(id);
+      const count=paintBadges();
+      try{window.dispatchEvent(new CustomEvent('apro:home-service-authoritative-count-updated',{detail:{count,optimistic:true,orderId:id,reason:'booking-accept-rollback'}}));}catch(_){}
+      return count;
     },
     // Hanya sinkronkan satu status order yang diterima; jangan mengirim seluruh daftar booking.
     confirmAcceptedOrder:async orderId=>{
@@ -78161,6 +78173,106 @@ body.apro-hs-card-entry .quick-nav{display:none!important;}
     const value=lastAuthoritativeCount>99?'99+':String(lastAuthoritativeCount);
     ids.forEach(id=>{const el=document.getElementById(id);if(!el)return;el.textContent=value;if(id==='homeServiceNotificationBadge')el.hidden=lastAuthoritativeCount===0;el.classList.toggle('show',lastAuthoritativeCount>0);});
   },true);
+})();
+</script>
+
+
+
+<!-- A PRO PATCH 2026-12-15: badge Booking Home Service tetap terlihat sampai aksi Terima Pesanan; status count sementara tidak dianggap nol. -->
+<style id="apro-hs-booking-badge-persist-until-accepted-20261215">
+  #bookingCountQuick.show,#bookingCountDrawer.show,#bookingCountMenu.show,
+  #bookingCountHomeService.show,#bookingCountHomeServiceDashboard.show,
+  #homeServiceNotificationBadge:not([hidden]),.booking-count-badge.show {
+    display:inline-flex!important;visibility:visible!important;align-items:center!important;
+    justify-content:center!important;width:auto!important;min-width:22px!important;height:22px!important;
+    padding:0 6px!important;margin:0!important;overflow:visible!important;white-space:nowrap!important;
+  }
+  #homeServiceNotificationBell{position:relative!important;overflow:visible!important;}
+</style>
+<script id="apro-hs-booking-badge-persist-until-accepted-20261215-js">
+(function(){
+  'use strict';
+  if(window.__APRO_HS_BOOKING_BADGE_PERSIST_20261215__)return;
+  window.__APRO_HS_BOOKING_BADGE_PERSIST_20261215__=true;
+  const ids=[
+    'bookingCountQuick','bookingCountDrawer','bookingCountMenu',
+    'bookingCountHomeService','bookingCountHomeServiceDashboard','homeServiceNotificationBadge'
+  ];
+  let lastKnownPendingCount=null;
+  function currentCount(){
+    try{
+      const status=window.aproHomeServiceAuthoritativeCount?.getStatus?.()||{};
+      // Jangan memakai Number(null): null berarti RPC belum memberikan angka, bukan nol.
+      if(Number.isInteger(status.count)&&status.count>=0){
+        lastKnownPendingCount=status.count;
+      }
+    }catch(_){}
+    return lastKnownPendingCount;
+  }
+  function paint(){
+    const count=currentCount();
+    // Saat jumlah Supabase sedang dimuat/gagal dibaca, pertahankan lencana terakhir.
+    if(!Number.isInteger(count)||count<0)return;
+    const visible=count>0;
+    const label=count>99?'99+':String(count);
+    ids.forEach(id=>{
+      const el=document.getElementById(id);
+      if(!el)return;
+      el.dataset.count=String(count);
+      if(visible){
+        el.textContent=label;
+        el.hidden=false;
+        el.classList.add('show');
+        el.classList.remove('hidden');
+        el.removeAttribute('aria-hidden');
+        el.setAttribute('aria-live','polite');
+        el.setAttribute('aria-label',`${count} pesanan Home Service belum diterima`);
+        el.title=`${count} pesanan Home Service belum diterima`;
+        el.style.setProperty('display','inline-flex','important');
+        el.style.setProperty('visibility','visible','important');
+        el.style.setProperty('width','auto','important');
+        el.style.setProperty('min-width','22px','important');
+        el.style.setProperty('height','22px','important');
+        el.style.setProperty('padding','0 6px','important');
+        el.style.setProperty('overflow','visible','important');
+      }else{
+        el.textContent='';
+        el.hidden=true;
+        el.classList.remove('show');
+        el.setAttribute('aria-hidden','true');
+        el.removeAttribute('aria-live');
+        el.removeAttribute('aria-label');
+        el.removeAttribute('title');
+        el.style.setProperty('display','none','important');
+        el.style.setProperty('visibility','hidden','important');
+      }
+    });
+    const bell=document.getElementById('homeServiceNotificationBell');
+    if(bell){
+      bell.classList.toggle('has-notifications',visible);
+      bell.setAttribute('aria-label',visible?`Notifikasi Home Service, ${count} pesanan belum diterima`:'Notifikasi Home Service');
+      bell.title=visible?`${count} pesanan Home Service belum diterima`:'Buka notifikasi Home Service';
+    }
+  }
+  window.aproPaintHomeServiceBadgeUntilAccepted=paint;
+  [
+    'apro:home-service-authoritative-count-updated','apro:home-service-realtime-order-event',
+    'apro:home-service-cloud-notifications-updated','apro:home-service-cloud-orders-updated',
+    'apro:sample-cloud-notification-confirmed','apro:current-user-changed',
+    'apro:shared-data-synced','apro:login-workspace-sync-finished',
+    'online','pageshow','focus','storage'
+  ].forEach(name=>window.addEventListener(name,paint));
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)paint();});
+  // Membuka lonceng atau menu Booking tidak menandai pesanan sebagai diterima.
+  document.addEventListener('click',event=>{
+    if(event.target?.closest?.('#homeServiceNotificationBell,[data-view="booking-home-service"]')){
+      window.setTimeout(paint,0);
+      return;
+    }
+    if(event.target?.closest?.('[data-hs-order-action="accept"]'))window.setTimeout(paint,0);
+  },true);
+  paint();
+  window.setTimeout(paint,0);
 })();
 </script>
 
