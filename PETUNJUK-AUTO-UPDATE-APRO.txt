@@ -1,0 +1,29 @@
+AUTO UPDATE LABORATORIUM A PRO
+
+File yang harus diunggah ke repository GitHub Pages:
+1. index.html
+2. service-worker.js
+
+Keduanya diletakkan pada direktori utama project-site yang sama dengan manifest.webmanifest. Jalur publikasi yang dipakai aplikasi adalah /Laboratorium_A-PRO/.
+
+Cara memasang:
+1. Simpan salinan index.html lama sebagai cadangan di komputer.
+2. Ganti index.html di repository dengan file index.html dari paket ini.
+3. Tambahkan service-worker.js dari paket ini pada direktori yang sama dengan index.html.
+4. Commit dan push kedua file tersebut ke branch/folder yang dipakai GitHub Pages.
+5. Pastikan GitHub Pages/Actions selesai dan URL https://<akun>.github.io/Laboratorium_A-PRO/service-worker.js dapat dibuka.
+6. Buka kembali aplikasi saat online. Aplikasi memeriksa versi GitHub secara berkala dan menampilkan pemberitahuan saat ada versi baru.
+7. Tekan tombol Perbarui saat tidak sedang mengisi pendaftaran/hasil pemeriksaan. Aplikasi akan memuat ulang versi terbaru.
+
+Catatan keamanan:
+- Tidak menghapus localStorage, IndexedDB, cache hasil pasien, maupun data Supabase.
+- Service worker hanya mengelola cache halaman HTML aplikasi; tidak mengintersep request Supabase.
+- Halaman yang tersimpan tetap dapat dibuka cepat sambil memeriksa versi terbaru di belakang layar.
+- Pembaruan tidak memaksa reload saat pengguna sedang mengisi data. Pengguna menekan Perbarui saat aman.
+- Setelah perubahan pertama dipublikasikan, jangan hapus data situs/browser untuk memaksa update.
+
+Pengujian yang dilakukan pada file paket:
+- Sintaks JavaScript auto-update: lulus (node --check).
+- Sintaks service-worker.js: lulus (node --check).
+- HTML dapat diparsing tanpa error struktur dasar.
+- Pengujian publikasi GitHub Pages dan koneksi Supabase langsung belum dilakukan dari lingkungan ini.
